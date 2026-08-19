@@ -41,3 +41,13 @@ yarn-error.log*
 next-env.d.ts
 
 /app/generated/prisma
+
+# Supabase local dev (if used)
+supabase/.branches
+supabase/.temp
+
+# npm cache
+.npm-cache/
+
+# VS Code
+.vscode/

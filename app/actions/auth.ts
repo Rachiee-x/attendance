@@ -1,72 +1,55 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
-import bcrypt from "bcryptjs";
-import { encrypt } from "@/lib/auth";
-import { cookies } from "next/headers";
+import { createClient } from "@/lib/supabase/server";
 
 export async function signup(prevState: unknown, formData: FormData) {
-    const email = formData.get("email") as string;
-    const password = formData.get("password") as string;
-    const name = formData.get("name") as string; // Optional
+  const email = formData.get("email") as string;
+  const password = formData.get("password") as string;
+  const name = (formData.get("name") as string) || "";
 
-    if (!email || !password) {
-        return { error: "Email and password are required" };
-    }
+  if (!email || !password) {
+    return { error: "Email and password are required" };
+  }
 
-    const existingUser = await prisma.user.findUnique({
-        where: { email },
-    });
+  const supabase = await createClient();
 
-    if (existingUser) {
-        return { error: "Email already taken" };
-    }
+  const { error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: {
+      data: { full_name: name },
+    },
+  });
 
-    const hashedPassword = await bcrypt.hash(password, 10);
+  if (error) {
+    return { error: error.message };
+  }
 
-    const user = await prisma.user.create({
-        data: {
-            email,
-            password: hashedPassword,
-            name,
-            username: email.split("@")[0], // Generate a default username
-        },
-    });
-
-    const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    const session = await encrypt({ userId: user.id, email: user.email, name: user.name, expires });
-
-    (await cookies()).set("session", session, { expires, httpOnly: true });
-
-    redirect("/");
+  redirect("/");
 }
 
 export async function login(prevState: unknown, formData: FormData) {
-    const email = formData.get("email") as string;
-    const password = formData.get("password") as string;
+  const email = formData.get("email") as string;
+  const password = formData.get("password") as string;
 
-    if (!email || !password) {
-        return { error: "Email and password are required" };
-    }
+  if (!email || !password) {
+    return { error: "Email and password are required" };
+  }
 
-    const user = await prisma.user.findUnique({
-        where: { email },
-    });
+  const supabase = await createClient();
 
-    if (!user || !(await bcrypt.compare(password, user.password))) {
-        return { error: "Invalid email or password" };
-    }
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
 
-    const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    const session = await encrypt({ userId: user.id, email: user.email, name: user.name, expires });
+  if (error) {
+    return { error: error.message };
+  }
 
-    (await cookies()).set("session", session, { expires, httpOnly: true });
-
-    redirect("/");
+  redirect("/");
 }
 
 export async function logout() {
-    (await cookies()).delete("session");
-    redirect("/login");
+  const supabase = await createClient();
+  await supabase.auth.signOut();
+  redirect("/login");
 }
